@@ -1,51 +1,51 @@
 {
-  "generated_at": "2026-12-01",
-  "period": "01/07/2025 a 01/12/2026",
+  "generated_at": "2026-12-02",
+  "period": "01/07/2025 a 02/12/2026",
   "submarket": "NE",
   "dashboard_url": "https://rtbarbosa3.github.io/mauriti-curtailment/",
   "csv_url": "https://rtbarbosa3.github.io/mauriti-curtailment/eventos_elegiveis_ren1030.csv",
   "most_recent_day": {
-    "date": "2026-11-29",
-    "date_br": "29/11/2026",
-    "cf_pct": 67.88,
-    "mwh_curtailed": 1922.3,
-    "mwh_estimated": 2831.9,
-    "mwh_generated": 918.1,
+    "date": "2026-11-30",
+    "date_br": "30/11/2026",
+    "cf_pct": 11.15,
+    "mwh_curtailed": 340.0,
+    "mwh_estimated": 3050.5,
+    "mwh_generated": 2765.9,
     "pld_avg_rs_mwh": 0.0,
     "pld_effective_rs_mwh": 0.0,
     "modulation_disc_pct": 0.0,
     "modulation_disc_rs": 0.0,
-    "ren_events": 0,
-    "ren_mwh_eligible": 0.0,
+    "ren_events": 4,
+    "ren_mwh_eligible": 5.7,
     "worst_hour": {
-      "hour": 9,
-      "mwh": 255.0,
+      "hour": 7,
+      "mwh": 80.8,
       "pld": 57.31
     }
   },
   "trend_30_90_365": {
     "direction": "estavel",
-    "cf_30d_pct": 22.69,
-    "cf_90d_pct": 25.92,
-    "cf_365d_pct": 23.36,
-    "delta_30_vs_365_pp": -0.66
+    "cf_30d_pct": 21.08,
+    "cf_90d_pct": 25.85,
+    "cf_365d_pct": 23.32,
+    "delta_30_vs_365_pp": -2.25
   },
   "month_to_date": null,
   "vs_peers": {
     "n_peer_groups": 7,
-    "mauriti_cf_pct": 23.62,
-    "peers_cf_pct": 26.68,
-    "delta_pp": -3.06
+    "mauriti_cf_pct": 23.57,
+    "peers_cf_pct": 26.66,
+    "delta_pp": -3.09
   },
   "vs_ne_fleet_modulation": {
-    "mauriti_disc_pct": -30.21,
-    "ne_fleet_disc_pct": -28.34
+    "mauriti_disc_pct": -30.18,
+    "ne_fleet_disc_pct": -28.31
   },
   "totals_period": {
-    "mwh_curtailed": 190952.0,
-    "lost_revenue_rs": 16186056.0,
-    "cf_pct": 23.62,
-    "ren_eligible_events": 1514,
-    "ren_eligible_mwh": 16152.0
+    "mwh_curtailed": 191292.0,
+    "lost_revenue_rs": 16205541.0,
+    "cf_pct": 23.57,
+    "ren_eligible_events": 1518,
+    "ren_eligible_mwh": 16158.0
   }
 }
