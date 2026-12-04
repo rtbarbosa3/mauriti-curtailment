@@ -1,16 +1,16 @@
 [
   {
-    "today_str": "2026-12-03",
+    "today_str": "2026-12-04",
     "cur_month": "2026-12",
-    "mwh_realized": 1788.8,
-    "mwh_total_forecast": 55451.5,
-    "daily_avg": 1788.8,
+    "mwh_realized": 7192.2,
+    "mwh_total_forecast": 74319.5,
+    "daily_avg": 2397.4,
     "pld_efetivo_mauriti": 57.31,
     "pld_mtd_por_sub": {
-      "N": 60.02,
-      "NE": 60.02,
-      "S": 60.02,
-      "SECO": 60.02
+      "N": 61.79,
+      "NE": 61.79,
+      "S": 61.79,
+      "SECO": 61.79
     }
   }
 ]
