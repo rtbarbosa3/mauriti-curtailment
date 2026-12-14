@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -60,9 +61,12 @@ import plotly.io as pio
 # =============================================================================
 
 # Versao do dashboard. Atualizar a cada onda de mudancas.
-DASH_VERSION = "5.15"
-DASH_VERSION_DATE = "2026-05-27"
+DASH_VERSION = "5.16"
+DASH_VERSION_DATE = "2026-12-14"
 DASH_CHANGES = [
+    "v5.16 (2026-12-14): Benchmark - CF mensal em barras agrupadas "
+    "(media selecionados e frota NE seguem como linhas de referencia); "
+    "cache ONS S3 expira em 12h; bloco [DIAGNOSTICO] de data maxima por fonte",
     "v5.15 (2026-05-27): Nova aba Monthly drill-down - seletor de mes "
     "com KPIs, razao, tabela diaria, top dias, insights e deltas vs mes anterior",
     "v5.14 (2026-05-27): Refresh visual Versao B - Inter + JetBrains Mono, "
@@ -748,11 +752,22 @@ def _baixar_ons_s3(url: str, dest: Path, timeout: int = 60,
                        force_redownload: bool = False) -> bool:
     """Baixa CSV do ONS S3 publico. Retorna True se sucesso, False se falha.
     Cacheia em dest. Se arquivo existe e nao force, reusa.
+
+    IMPORTANTE: Se arquivo em cache tem mais de 12 horas, forca re-download
+    (ONS atualiza S3 as 12h e 19h BRT diariamente). Isso resolve bug onde
+    cache do dia anterior ficava eterno pro ano corrente.
     """
     if dest.exists() and dest.stat().st_size > 1000 and not force_redownload:
-        return True
-    if force_redownload and dest.exists():
-        dest.unlink()
+        # Verifica idade: se arquivo tem mais de 12h, considera stale
+        age_hours = (time.time() - dest.stat().st_mtime) / 3600
+        if age_hours < 12:
+            return True
+        print(f"  [i] Cache tem {age_hours:.1f}h - re-baixando {dest.name}")
+    if dest.exists():
+        try:
+            dest.unlink()
+        except Exception:
+            pass
     try:
         # S3 publico - request direto
         r = requests.get(url, timeout=timeout, allow_redirects=True,
@@ -9118,28 +9133,25 @@ function benchRenderMonthly(mauriti, selectedPeers, neFleet, lang) {
   if (!el) return;
   const traces = [];
 
-  // Trace 1: Mauriti (sempre presente, em destaque)
+  // Trace 1: Mauriti (barra em destaque, sempre presente)
   traces.push({
-    type: 'scatter', mode: 'lines+markers', name: '<b>Mauriti</b>',
+    type: 'bar', name: '<b>Mauriti</b>',
     x: mauriti.monthly.map(m => m.mes),
     y: mauriti.monthly.map(m => m.cf),
-    line: {color: '#a8442f', width: 3.5},
-    marker: {size: 9, color: '#a8442f', line: {color: '#fafaf6', width: 2}},
+    marker: {color: '#a8442f', line: {color: '#7a2f20', width: 0.5}},
     hovertemplate: '<b>Mauriti</b><br>%{x}: %{y:.2f}%<extra></extra>',
   });
 
-  // Trace 2: Selected peers (cada um com cor distinta)
+  // Trace 2: Selected peers (barras agrupadas, cada um com cor distinta)
   selectedPeers.forEach((peer, idx) => {
     if (!peer.monthly || peer.monthly.length === 0) return;
     const c = colourFor(idx);
     traces.push({
-      type: 'scatter', mode: 'lines+markers', name: peer.label,
+      type: 'bar', name: peer.label,
       x: peer.monthly.map(m => m.mes),
       y: peer.monthly.map(m => m.cf),
-      line: {color: c, width: 1.6, dash: 'solid'},
-      marker: {size: 6, color: c, line: {color: '#fafaf6', width: 1}},
+      marker: {color: c, opacity: 0.8},
       hovertemplate: `<b>${peer.label}</b><br>%{x}: %{y:.2f}%<extra></extra>`,
-      opacity: 0.85,
     });
   });
 
@@ -9205,6 +9217,7 @@ function benchRenderMonthly(mauriti, selectedPeers, neFleet, lang) {
     paper_bgcolor: 'transparent',
     plot_bgcolor: 'transparent',
     hovermode: 'x unified',
+    barmode: 'group', bargap: 0.28, bargroupgap: 0.06,
     legend: {orientation: 'h', x: 0.5, y: -0.18, xanchor: 'center',
              font: {family: 'JetBrains Mono', size: 10}},
     height: 480,
@@ -9924,7 +9937,36 @@ def gerar_html(mauriti: Selecao, grupos: list[Grupo], pld: pd.DataFrame,
     hor_m = agregar_horario_mauriti(mauriti.df)
     print(f"  Mauriti: {len(hor_m)} horas de geracao agregada, "
           f"total {hor_m['mwh'].sum():.0f} MWh")
+
+    # ========== DIAGNOSTICO: data maxima de cada fonte ==========
+    print("\n[DIAGNOSTICO] Data maxima efetiva de cada fonte:")
+    if not mauriti.df.empty and "din_instante" in mauriti.df.columns:
+        max_mauriti = mauriti.df["din_instante"].max()
+        print(f"  Mauriti (ONS curtailment horario): {max_mauriti}")
+    if not hor_m.empty and "hora" in hor_m.columns:
+        max_hor = hor_m["hora"].max()
+        print(f"  Mauriti geracao horaria agregada:   {max_hor}")
+    if not pld.empty and "hora" in pld.columns:
+        max_pld = pld["hora"].max()
+        age_pld = (pd.Timestamp(today) - pd.Timestamp(max_pld).normalize()).days
+        tag = ""
+        if age_pld > 5:
+            tag = f"  <<< WARNING: PLD atrasado {age_pld} dias! "
+            tag += "Dashboard vai zerar meses recentes. "
+            tag += "Baixe pld_data/pld_horario_{yr}.csv novo do CCEE".format(
+                yr=today.year)
+        print(f"  PLD CCEE horario:                   {max_pld}{tag}")
+
     diario_m = calcular_modulacao(hor_m, pld)
+    if not diario_m.empty and "dia" in diario_m.columns:
+        max_diario = pd.to_datetime(diario_m["dia"]).max()
+        age_diario = (pd.Timestamp(today) - pd.Timestamp(max_diario).normalize()).days
+        tag = ""
+        if age_diario > 5:
+            tag = f"  <<< PROBLEMA: diario_m parou {age_diario} dias atras "
+            tag += "(JOIN mauriti x PLD). Causa: PLD stale ou mauriti stale."
+        print(f"  diario_m (mauriti JOIN PLD):        {max_diario.date()}{tag}")
+    print("")
     perfil_m = perfil_horario(hor_m, pld)
     met_mod_m = metricas_modulacao(diario_m)
     if not met_mod_m.get("vazio"):
