@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-14",
-  "period": "01/07/2025 a 14/12/2026",
+  "generated_at": "2026-12-15",
+  "period": "01/07/2025 a 15/12/2026",
   "submarket": "NE",
   "dashboard_url": "https://rtbarbosa3.github.io/mauriti-curtailment/",
   "csv_url": "https://rtbarbosa3.github.io/mauriti-curtailment/eventos_elegiveis_ren1030.csv",
   "most_recent_day": {
-    "date": "2026-12-12",
-    "date_br": "12/12/2026",
-    "cf_pct": 14.71,
-    "mwh_curtailed": 339.2,
-    "mwh_estimated": 2305.6,
-    "mwh_generated": 2032.2,
+    "date": "2026-12-13",
+    "date_br": "13/12/2026",
+    "cf_pct": 49.76,
+    "mwh_curtailed": 1535.9,
+    "mwh_estimated": 3086.9,
+    "mwh_generated": 1555.4,
     "pld_avg_rs_mwh": 0.0,
     "pld_effective_rs_mwh": 0.0,
     "modulation_disc_pct": 0.0,
@@ -19,44 +19,44 @@
     "ren_mwh_eligible": 0.0,
     "worst_hour": {
       "hour": 10,
-      "mwh": 90.6,
+      "mwh": 229.4,
       "pld": 57.31
     }
   },
   "trend_30_90_365": {
     "direction": "estavel",
-    "cf_30d_pct": 20.97,
-    "cf_90d_pct": 24.65,
-    "cf_365d_pct": 23.34,
-    "delta_30_vs_365_pp": -2.37
+    "cf_30d_pct": 21.47,
+    "cf_90d_pct": 24.9,
+    "cf_365d_pct": 23.44,
+    "delta_30_vs_365_pp": -1.97
   },
   "month_to_date": {
     "vazio": false,
-    "n_dias": 12,
-    "mwh_total": 27781.4375,
-    "receita_real": 1592410.7581413253,
-    "receita_flat": 1695863.5428062435,
-    "desconto_rs": -103452.7846649182,
-    "desconto_pct": -6.100301236131823,
-    "pld_medio": 60.62666666666666,
-    "pld_efetivo": 57.31923548381272,
+    "n_dias": 13,
+    "mwh_total": 29376.3125,
+    "receita_real": 1683813.0160970762,
+    "receita_flat": 1787265.8010728452,
+    "desconto_rs": -103452.784975769,
+    "desconto_pct": -5.788326779020178,
+    "pld_medio": 60.37153846153845,
+    "pld_efetivo": 57.318733115229364,
     "pior_dia": "10",
     "pior_pct": -24.12610232270154
   },
   "vs_peers": {
     "n_peer_groups": 7,
-    "mauriti_cf_pct": 23.39,
-    "peers_cf_pct": 26.49,
-    "delta_pp": -3.1
+    "mauriti_cf_pct": 23.48,
+    "peers_cf_pct": 26.52,
+    "delta_pp": -3.05
   },
   "vs_ne_fleet_modulation": {
-    "mauriti_disc_pct": -29.92,
-    "ne_fleet_disc_pct": -28.09
+    "mauriti_disc_pct": -29.9,
+    "ne_fleet_disc_pct": -28.07
   },
   "totals_period": {
-    "mwh_curtailed": 197376.0,
-    "lost_revenue_rs": 16554237.0,
-    "cf_pct": 23.39,
+    "mwh_curtailed": 199088.0,
+    "lost_revenue_rs": 16652365.0,
+    "cf_pct": 23.48,
     "ren_eligible_events": 1527,
     "ren_eligible_mwh": 17468.0
   }
