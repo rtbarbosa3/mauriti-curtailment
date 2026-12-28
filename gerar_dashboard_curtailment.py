@@ -61,9 +61,12 @@ import plotly.io as pio
 # =============================================================================
 
 # Versao do dashboard. Atualizar a cada onda de mudancas.
-DASH_VERSION = "5.16"
-DASH_VERSION_DATE = "2026-12-14"
+DASH_VERSION = "5.17"
+DASH_VERSION_DATE = "2026-12-28"
 DASH_CHANGES = [
+    "v5.17 (2026-12-28): Fix schema novo ONS (republicado em 23/12) - "
+    "val_geracaoestimada renomeada para val_geracaoreferencia; valores "
+    "identicos (nov/26 validado). Decimal '.' coagido. Runs quebrados 23-27/12.",
     "v5.16 (2026-12-14): Benchmark - CF mensal em barras agrupadas "
     "(media selecionados e frota NE seguem como linhas de referencia); "
     "cache ONS S3 expira em 12h; bloco [DIAGNOSTICO] de data maxima por fonte",
@@ -393,9 +396,50 @@ def _carrega_mes(url_tpl: str, source: str, kind: str,
         df = _read_csv_robust(dest)
     except Exception as e:
         print(f"  [!] Erro lendo {dest}: {e}"); return None
+    df = _normalizar_schema_ons(df, dest.name)
     df["fonte"] = "EOL" if source == "eolica" else "UFV"
     df["din_instante"] = pd.to_datetime(df["din_instante"], errors="coerce")
     return df.dropna(subset=["din_instante"])
+
+
+# Colunas numericas dos datasets de restricao (detail + cons), schema antigo e novo
+_ONS_NUM_COLS = ("val_geracaoestimada", "val_geracaoverificada",
+                   "val_geracaoreferencia", "val_geracaoreferenciafinal",
+                   "val_ventoverificado", "val_irradianciaverificado",
+                   "val_disponibilidade", "val_geracao", "val_geracaolimitada",
+                   "val_geracaonaorealizadaapurada",
+                   "val_geracaonaorealizadaapuradafinal")
+_schema_novo_avisado = set()
+
+
+def _normalizar_schema_ons(df: pd.DataFrame, fname: str = "") -> pd.DataFrame:
+    """Compatibiliza o schema NOVO dos datasets de restricao do ONS
+    (republicado em todo o historico em ~23/12/2026) com o antigo.
+
+    Mudancas observadas:
+      - val_geracaoestimada  ->  val_geracaoreferencia  (RENOMEADA; valores
+        identicos validados em nov/26: 80.330 MWh estim / 17.882 MWh curt)
+      - novas: val_geracaoreferenciafinal (referencia final da apuracao,
+        preenchida so nas meias-horas com flg_geracaorestrita=1),
+        flg_geracaorestrita, val_disponibilidade,
+        flg_geracaoreferenciaconsiderada, nom_origemgeracaoreferencia
+      - decimal passou de ',' para '.' -> colunas numericas chegam como
+        texto quando lidas com decimal=','; coagimos aqui.
+    Mantemos val_geracaoestimada como nome canonico para nao tocar o resto
+    do pipeline. Arquivos antigos em cache continuam funcionando.
+    """
+    if "val_geracaoestimada" not in df.columns and "val_geracaoreferencia" in df.columns:
+        df["val_geracaoestimada"] = df["val_geracaoreferencia"]
+        key = fname.split("_20")[0]  # ex: detail_solar / cons_eolica
+        if key not in _schema_novo_avisado:
+            _schema_novo_avisado.add(key)
+            print(f"  [i] Schema novo ONS detectado em {fname}: "
+                  f"val_geracaoreferencia -> val_geracaoestimada")
+    for c in _ONS_NUM_COLS:
+        if c in df.columns and not pd.api.types.is_numeric_dtype(df[c]):
+            df[c] = pd.to_numeric(df[c].astype(str).str.replace(",", ".", regex=False),
+                                   errors="coerce")
+    return df
 
 
 def carregar_detalhe(cfg: dict, dt_ini: date, dt_fim: date,
