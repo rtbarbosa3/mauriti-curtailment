@@ -448,6 +448,46 @@ html[data-mode="present"] .tab-pane:not(.active){display:none !important}
   .mm-stats{grid-template-columns:repeat(2,1fr)}
 }
 
+/* ===== Apuracao oficial ONS (REN tracker) ===== */
+.ofic-card{background:var(--panel);border:1px solid var(--border2);
+  border-top:3px solid var(--ink);border-radius:4px;padding:20px 22px;
+  margin:28px 0 8px}
+.ofic-head{display:flex;justify-content:space-between;align-items:flex-start;
+  gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.ofic-kicker{font-family:'JetBrains Mono',monospace;font-size:10px;
+  color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;
+  font-weight:500;margin-bottom:4px}
+.ofic-title{font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-0.01em}
+.ofic-period{font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--ink-2);background:var(--bg-alt);padding:5px 10px;border-radius:3px;
+  white-space:nowrap}
+.ofic-grid{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:12px;margin-bottom:16px}
+.ofic-cell{background:var(--bg-alt);border-radius:3px;padding:14px 16px;
+  border-top:3px solid var(--rule)}
+.ofic-cell.ofic-main{border-top-color:var(--ink);background:var(--panel);
+  border:1px solid var(--ink);border-top-width:3px}
+.ofic-lbl{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);
+  letter-spacing:0.06em;text-transform:uppercase;font-weight:500;margin-bottom:6px}
+.ofic-val{font-size:26px;font-weight:600;color:var(--ink);line-height:1;
+  letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.ofic-val .unit{font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--muted);font-weight:400;margin-left:4px}
+.ofic-val.pos{color:var(--accent)}.ofic-val.neg{color:var(--ok)}
+.ofic-sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-2);
+  margin-top:8px;font-variant-numeric:tabular-nums}
+.ofic-table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0 12px}
+.ofic-table th{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);
+  letter-spacing:0.08em;text-transform:uppercase;font-weight:600;text-align:left;
+  padding:8px 10px;background:var(--bg-alt);border-bottom:1px solid var(--border2)}
+.ofic-table th.num,.ofic-table td.num{text-align:right;
+  font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.ofic-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--ink-2)}
+.ofic-table td.num.pos{color:var(--accent)}.ofic-table td.num.neg{color:var(--ok)}
+.ofic-table tr:last-child td{border-bottom:none}
+.ofic-note{font-size:12px;color:var(--muted);line-height:1.6;margin:0;
+  padding-top:12px;border-top:1px solid var(--border)}
+@media (max-width:720px){.ofic-grid{grid-template-columns:1fr}}
+
 /* ===== ONDA 4: Setor tab placeholder ===== */
 .setor-placeholder{margin-top:48px;padding:18px 20px;
   background:var(--bg-alt);border:1px dashed var(--border2);
@@ -3122,6 +3162,118 @@ html[data-lang="pt"] [data-lang-show="pt"]{display:initial}
       </div>
     </div>
 
+    
+    <!-- Apuracao oficial ONS (schema novo dez/2026) vs nossa estimativa -->
+    <div class="ofic-card">
+      <div class="ofic-head">
+        <div>
+          <div class="ofic-kicker" data-i18n="ofic_kicker">ONS official settlement basis · new dataset (Dec/2026)</div>
+          <div class="ofic-title" data-i18n="ofic_title">Our estimate vs ONS "final reference" generation</div>
+        </div>
+        <span class="ofic-period"><span data-i18n="ofic_coverage">Coverage</span>: jul/26 — dec/26 · 6 <span data-i18n="ofic_months">months</span></span>
+      </div>
+      <div class="ofic-grid">
+        <div class="ofic-cell">
+          <div class="ofic-lbl" data-i18n="ofic_ours">Our estimate (REL+CNF)</div>
+          <div class="ofic-val">2 617<span class="unit">MWh</span></div>
+          <div class="ofic-sub">R$ 0.15M <span data-i18n="ofic_at_pld">at hourly PLD</span></div>
+        </div>
+        <div class="ofic-cell ofic-main">
+          <div class="ofic-lbl" data-i18n="ofic_ons">ONS official (REL+CNF)</div>
+          <div class="ofic-val">2 481<span class="unit">MWh</span></div>
+          <div class="ofic-sub">R$ 0.14M <span data-i18n="ofic_at_pld">at hourly PLD</span></div>
+        </div>
+        <div class="ofic-cell">
+          <div class="ofic-lbl" data-i18n="ofic_delta">Difference (ONS − ours)</div>
+          <div class="ofic-val neg">-5.2<span class="unit">%</span></div>
+          <div class="ofic-sub">R$ -0.01M · <span data-i18n="ofic_all_reasons">all reasons</span> -54.6%</div>
+        </div>
+      </div>
+      <table class="ofic-table">
+        <thead><tr>
+          <th data-i18n="ofic_th_month">Month</th>
+          <th class="num" data-i18n="ofic_th_ours">Ours (all)</th>
+          <th class="num" data-i18n="ofic_th_ons">ONS (all)</th>
+          <th class="num">Δ</th>
+          <th class="num" data-i18n="ofic_th_ours_r">Ours REL+CNF</th>
+          <th class="num" data-i18n="ofic_th_ons_r">ONS REL+CNF</th>
+          <th class="num">Δ</th>
+        </tr></thead>
+        <tbody>
+        
+          <tr>
+            <td>dec/26</td>
+            <td class="num">15 025</td>
+            <td class="num">13 814</td>
+            <td class="num neg">-8.1%</td>
+            <td class="num">1 310</td>
+            <td class="num">1 310</td>
+            <td class="num pos">+0.0%</td>
+          </tr>
+        
+          <tr>
+            <td>nov/26</td>
+            <td class="num">17 882</td>
+            <td class="num">16 640</td>
+            <td class="num neg">-6.9%</td>
+            <td class="num">208</td>
+            <td class="num">199</td>
+            <td class="num neg">-4.5%</td>
+          </tr>
+        
+          <tr>
+            <td>oct/26</td>
+            <td class="num">22 433</td>
+            <td class="num">20 722</td>
+            <td class="num neg">-7.6%</td>
+            <td class="num">165</td>
+            <td class="num">140</td>
+            <td class="num neg">-14.8%</td>
+          </tr>
+        
+          <tr>
+            <td>sep/26</td>
+            <td class="num">23 229</td>
+            <td class="num">131</td>
+            <td class="num neg">-99.4%</td>
+            <td class="num">224</td>
+            <td class="num">131</td>
+            <td class="num neg">-41.5%</td>
+          </tr>
+        
+          <tr>
+            <td>aug/26</td>
+            <td class="num">19 427</td>
+            <td class="num">700</td>
+            <td class="num neg">-96.4%</td>
+            <td class="num">710</td>
+            <td class="num">700</td>
+            <td class="num neg">-1.4%</td>
+          </tr>
+        
+          <tr>
+            <td>jul/26</td>
+            <td class="num">16 590</td>
+            <td class="num">0</td>
+            <td class="num neg">-100.0%</td>
+            <td class="num">0</td>
+            <td class="num">0</td>
+            <td class="num pos">+0.0%</td>
+          </tr>
+        
+        </tbody>
+      </table>
+      <p class="ofic-note" data-i18n="ofic_note">
+        Since Dec/2026 ONS publishes a "final reference generation" — the value it
+        actually uses to settle constrained-off under REN 1.030 — only for
+        half-hours flagged as restricted. Our estimate uses the irradiance-based
+        reference for every half-hour, so it runs slightly higher. The ONS figure
+        is the one CCEE will use for compensation; use it for the dossier.
+        Coverage grows as older months are refreshed from the new dataset.
+      </p>
+    </div>
+    
+
     <div class="section-head">
       <span class="num">01</span><h3 data-i18n="ren_s1_title">Eligible volume by month</h3>
       <span class="tag" data-i18n="ren_s1_tag">REL + CNF</span>
@@ -4588,13 +4740,15 @@ html[data-lang="pt"] [data-lang-show="pt"]{display:initial}
       </div>
       <div class="version-info">
         <span data-i18n="cred_version">Version</span>:
-        <code>v5.17</code>
+        <code>v5.18</code>
         <span data-i18n="cred_released">released</span> 2026-12-28
         <span class="changelog-toggle" onclick="toggleChangelog()">
           [<span data-i18n="cred_changelog">changelog</span>]
         </span>
       </div>
       <ul class="changelog-list" id="changelog-list" style="display:none">
+        
+        <li>v5.18 (2026-12-28): REN tracker - card 'Apuracao oficial ONS' (val_geracaoreferenciafinal, base da CCEE) vs nossa estimativa, por mes; workflow abre Issue automatica quando o run falha</li>
         
         <li>v5.17 (2026-12-28): Fix schema novo ONS (republicado em 23/12) - val_geracaoestimada renomeada para val_geracaoreferencia; valores identicos (nov/26 validado). Decimal '.' coagido. Runs quebrados 23-27/12.</li>
         
@@ -4868,6 +5022,21 @@ const I18N = {
     ren_kpi_days: "Dias afetados",
     ren_units_short: "UFVs",
     ren_s1_title: "Volume elegível por mês",
+    ofic_kicker: "Base oficial de apuração do ONS · dataset novo (dez/2026)",
+    ofic_title: "Nossa estimativa vs geração de \"referência final\" do ONS",
+    ofic_coverage: "Cobertura",
+    ofic_months: "meses",
+    ofic_ours: "Nossa estimativa (REL+CNF)",
+    ofic_ons: "Oficial ONS (REL+CNF)",
+    ofic_delta: "Diferença (ONS − nossa)",
+    ofic_at_pld: "a PLD horário",
+    ofic_all_reasons: "todas as razões",
+    ofic_th_month: "Mês",
+    ofic_th_ours: "Nossa (todas)",
+    ofic_th_ons: "ONS (todas)",
+    ofic_th_ours_r: "Nossa REL+CNF",
+    ofic_th_ons_r: "ONS REL+CNF",
+    ofic_note: "Desde dez/2026 o ONS publica a \"geração de referência final\" — o valor que ele de fato usa na apuração do constrained-off pela REN 1.030 — apenas nas meias-horas marcadas como restritas. Nossa estimativa usa a referência por irradiância em todas as meias-horas, por isso fica um pouco acima. O número do ONS é o que a CCEE vai usar no ressarcimento; use-o no dossiê. A cobertura cresce conforme meses antigos forem renovados a partir do dataset novo.",
     ren_s1_tag: "REL + CNF",
     ren_s1_desc: "Barras empilhadas mostram como o volume ressarcível se distribui entre REL e CNF — quebra útil pra montagem do dossiê.",
     ren_s2_title: "Top causas",
