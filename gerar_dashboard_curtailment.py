@@ -61,9 +61,12 @@ import plotly.io as pio
 # =============================================================================
 
 # Versao do dashboard. Atualizar a cada onda de mudancas.
-DASH_VERSION = "5.17"
+DASH_VERSION = "5.18"
 DASH_VERSION_DATE = "2026-12-28"
 DASH_CHANGES = [
+    "v5.18 (2026-12-28): REN tracker - card 'Apuracao oficial ONS' "
+    "(val_geracaoreferenciafinal, base da CCEE) vs nossa estimativa, por mes; "
+    "workflow abre Issue automatica quando o run falha",
     "v5.17 (2026-12-28): Fix schema novo ONS (republicado em 23/12) - "
     "val_geracaoestimada renomeada para val_geracaoreferencia; valores "
     "identicos (nov/26 validado). Decimal '.' coagido. Runs quebrados 23-27/12.",
@@ -1427,6 +1430,28 @@ def enriquecer(detalhe: pd.DataFrame, cons: pd.DataFrame,
     df["curtailment_mwh"] = df["curtailment_mw"] * 0.5
     df["geracao_mwh"] = df["val_geracaoverificada"].clip(lower=0) * 0.5
     df["estimada_mwh"] = df["val_geracaoestimada"].clip(lower=0) * 0.5
+
+    # Apuracao OFICIAL do ONS (schema novo, dez/2026): val_geracaoreferenciafinal
+    # eh a geracao de referencia FINAL considerada na apuracao do constrained-off
+    # (REN 1.030), preenchida so nas meias-horas com flg_geracaorestrita=1.
+    # NaN onde o arquivo em cache ainda tem o schema antigo -> cobertura parcial.
+    if "val_geracaoreferenciafinal" in df.columns:
+        reffinal = pd.to_numeric(df["val_geracaoreferenciafinal"], errors="coerce")
+        df["curtailment_oficial_mwh"] = ((reffinal - df["val_geracaoverificada"])
+                                           .clip(lower=0) * 0.5)
+        # Meia-hora com schema novo (coluna presente no arquivo de origem):
+        # marcamos cobertura pela presenca de flg_geracaorestrita
+        if "flg_geracaorestrita" in df.columns:
+            df["oficial_cobertura"] = pd.to_numeric(
+                df["flg_geracaorestrita"], errors="coerce").notna()
+        else:
+            df["oficial_cobertura"] = reffinal.notna()
+        # Fora das horas restritas o ONS nao apura nada -> 0, nao NaN
+        df.loc[df["oficial_cobertura"], "curtailment_oficial_mwh"] = (
+            df.loc[df["oficial_cobertura"], "curtailment_oficial_mwh"].fillna(0.0))
+    else:
+        df["curtailment_oficial_mwh"] = np.nan
+        df["oficial_cobertura"] = False
 
     # Garante nom_usina_norm presente
     if "nom_usina_norm" not in df.columns and "nom_usina" in df.columns:
@@ -2992,6 +3017,76 @@ def metricas_ren1030(eventos: pd.DataFrame, df_mauriti: pd.DataFrame) -> dict:
         cnf_mwh=float(eventos[eventos["razao"] == "CNF"]["mwh_cortado"].sum()),
         n_eventos_rel=int((eventos["razao"] == "REL").sum()),
         n_eventos_cnf=int((eventos["razao"] == "CNF").sum()),
+    )
+
+
+def calcular_apuracao_oficial_ons(df_mauriti: pd.DataFrame) -> dict:
+    """Compara nossa estimativa de curtailment (referencia - verificada) com a
+    apuracao OFICIAL do ONS (referencia FINAL - verificada, so em meias-horas
+    com flg_geracaorestrita=1), disponivel no schema novo (dez/2026).
+
+    Cobertura parcial: meses cujo arquivo em cache ainda esta no schema antigo
+    nao tem a coluna -> ficam fora da comparacao. Por isso tudo aqui eh
+    calculado SO no periodo coberto, nas duas metricas, pra ser apples-to-apples.
+
+    Retorna dict com totais (todas as razoes) e REL+CNF (ressarcivel), delta,
+    periodo coberto e tabela mensal.
+    """
+    if (df_mauriti.empty or "oficial_cobertura" not in df_mauriti.columns
+            or not df_mauriti["oficial_cobertura"].any()):
+        return {"vazio": True}
+
+    cob = df_mauriti[df_mauriti["oficial_cobertura"]].copy()
+    cob["mes"] = cob["din_instante"].dt.to_period("M").astype(str)
+    meses = sorted(cob["mes"].unique())
+    # Cobertura por mes: so considera meses onde (quase) todas as linhas tem
+    # schema novo (evita mes meio-coberto distorcer a comparacao)
+    tot_por_mes = df_mauriti.assign(
+        mes=df_mauriti["din_instante"].dt.to_period("M").astype(str)
+    ).groupby("mes").size()
+    cob_por_mes = cob.groupby("mes").size()
+    meses_ok = [m for m in meses
+                if cob_por_mes.get(m, 0) >= 0.95 * tot_por_mes.get(m, 1)]
+    if not meses_ok:
+        return {"vazio": True}
+    cob = cob[cob["mes"].isin(meses_ok)]
+
+    ress = cob["cod_razaorestricao"].isin(["REL", "CNF"])
+    nossa_tot = float(cob["curtailment_mwh"].sum())
+    ofic_tot = float(cob["curtailment_oficial_mwh"].sum())
+    nossa_ress = float(cob.loc[ress, "curtailment_mwh"].sum())
+    ofic_ress = float(cob.loc[ress, "curtailment_oficial_mwh"].sum())
+    # Receita em risco (R$) com PLD horario, so no ressarcivel
+    pld = cob["pld"] if "pld" in cob.columns else pd.Series(0.0, index=cob.index)
+    nossa_ress_rs = float((cob.loc[ress, "curtailment_mwh"] * pld[ress].fillna(0)).sum())
+    ofic_ress_rs = float((cob.loc[ress, "curtailment_oficial_mwh"] * pld[ress].fillna(0)).sum())
+
+    def _pct(a, b):
+        return 100 * (a - b) / b if b > 0 else 0.0
+
+    mensal = []
+    g = cob.groupby("mes")
+    for m in meses_ok:
+        sub = g.get_group(m); r = sub["cod_razaorestricao"].isin(["REL", "CNF"])
+        n, o = float(sub["curtailment_mwh"].sum()), float(sub["curtailment_oficial_mwh"].sum())
+        nr, orr = float(sub.loc[r, "curtailment_mwh"].sum()), float(sub.loc[r, "curtailment_oficial_mwh"].sum())
+        y, mm = m.split("-")
+        lbl = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"][int(mm)-1]
+        mensal.append(dict(mes=m, label=f"{lbl}/{y[2:]}", nossa=n, oficial=o,
+                           delta_pct=_pct(o, n), nossa_ress=nr, oficial_ress=orr,
+                           delta_ress_pct=_pct(orr, nr)))
+
+    lbl0, lbl1 = mensal[0]["label"], mensal[-1]["label"]
+    return dict(
+        vazio=False,
+        n_meses=len(meses_ok),
+        periodo_label=(lbl0 if lbl0 == lbl1 else f"{lbl0} — {lbl1}"),
+        nossa_tot=nossa_tot, oficial_tot=ofic_tot, delta_tot_pct=_pct(ofic_tot, nossa_tot),
+        nossa_ress=nossa_ress, oficial_ress=ofic_ress, delta_ress_pct=_pct(ofic_ress, nossa_ress),
+        nossa_ress_rs=nossa_ress_rs, oficial_ress_rs=ofic_ress_rs,
+        delta_ress_rs=ofic_ress_rs - nossa_ress_rs,
+        mensal=mensal,
+        n_horas_restritas=int((cob["curtailment_oficial_mwh"] > 0).sum()),
     )
 
 
@@ -4659,6 +4754,46 @@ html[data-mode="present"] .tab-pane:not(.active){display:none !important}
 @media (max-width:840px){
   .mm-stats{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ===== Apuracao oficial ONS (REN tracker) ===== */
+.ofic-card{background:var(--panel);border:1px solid var(--border2);
+  border-top:3px solid var(--ink);border-radius:4px;padding:20px 22px;
+  margin:28px 0 8px}
+.ofic-head{display:flex;justify-content:space-between;align-items:flex-start;
+  gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.ofic-kicker{font-family:'JetBrains Mono',monospace;font-size:10px;
+  color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;
+  font-weight:500;margin-bottom:4px}
+.ofic-title{font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-0.01em}
+.ofic-period{font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--ink-2);background:var(--bg-alt);padding:5px 10px;border-radius:3px;
+  white-space:nowrap}
+.ofic-grid{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:12px;margin-bottom:16px}
+.ofic-cell{background:var(--bg-alt);border-radius:3px;padding:14px 16px;
+  border-top:3px solid var(--rule)}
+.ofic-cell.ofic-main{border-top-color:var(--ink);background:var(--panel);
+  border:1px solid var(--ink);border-top-width:3px}
+.ofic-lbl{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);
+  letter-spacing:0.06em;text-transform:uppercase;font-weight:500;margin-bottom:6px}
+.ofic-val{font-size:26px;font-weight:600;color:var(--ink);line-height:1;
+  letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.ofic-val .unit{font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--muted);font-weight:400;margin-left:4px}
+.ofic-val.pos{color:var(--accent)}.ofic-val.neg{color:var(--ok)}
+.ofic-sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-2);
+  margin-top:8px;font-variant-numeric:tabular-nums}
+.ofic-table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0 12px}
+.ofic-table th{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);
+  letter-spacing:0.08em;text-transform:uppercase;font-weight:600;text-align:left;
+  padding:8px 10px;background:var(--bg-alt);border-bottom:1px solid var(--border2)}
+.ofic-table th.num,.ofic-table td.num{text-align:right;
+  font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.ofic-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--ink-2)}
+.ofic-table td.num.pos{color:var(--accent)}.ofic-table td.num.neg{color:var(--ok)}
+.ofic-table tr:last-child td{border-bottom:none}
+.ofic-note{font-size:12px;color:var(--muted);line-height:1.6;margin:0;
+  padding-top:12px;border-top:1px solid var(--border)}
+@media (max-width:720px){.ofic-grid{grid-template-columns:1fr}}
 
 /* ===== ONDA 4: Setor tab placeholder ===== */
 .setor-placeholder{margin-top:48px;padding:18px 20px;
@@ -7027,6 +7162,68 @@ html[data-lang="pt"] [data-lang-show="pt"]{display:initial}
       </div>
     </div>
 
+    {% if oficial and not oficial.vazio %}
+    <!-- Apuracao oficial ONS (schema novo dez/2026) vs nossa estimativa -->
+    <div class="ofic-card">
+      <div class="ofic-head">
+        <div>
+          <div class="ofic-kicker" data-i18n="ofic_kicker">ONS official settlement basis · new dataset (Dec/2026)</div>
+          <div class="ofic-title" data-i18n="ofic_title">Our estimate vs ONS "final reference" generation</div>
+        </div>
+        <span class="ofic-period"><span data-i18n="ofic_coverage">Coverage</span>: {{ oficial.periodo_label }} · {{ oficial.n_meses }} <span data-i18n="ofic_months">months</span></span>
+      </div>
+      <div class="ofic-grid">
+        <div class="ofic-cell">
+          <div class="ofic-lbl" data-i18n="ofic_ours">Our estimate (REL+CNF)</div>
+          <div class="ofic-val">{{ "{:,.0f}".format(oficial.nossa_ress).replace(",", " ") }}<span class="unit">MWh</span></div>
+          <div class="ofic-sub">R$ {{ "%.2f"|format(oficial.nossa_ress_rs/1e6) }}M <span data-i18n="ofic_at_pld">at hourly PLD</span></div>
+        </div>
+        <div class="ofic-cell ofic-main">
+          <div class="ofic-lbl" data-i18n="ofic_ons">ONS official (REL+CNF)</div>
+          <div class="ofic-val">{{ "{:,.0f}".format(oficial.oficial_ress).replace(",", " ") }}<span class="unit">MWh</span></div>
+          <div class="ofic-sub">R$ {{ "%.2f"|format(oficial.oficial_ress_rs/1e6) }}M <span data-i18n="ofic_at_pld">at hourly PLD</span></div>
+        </div>
+        <div class="ofic-cell">
+          <div class="ofic-lbl" data-i18n="ofic_delta">Difference (ONS − ours)</div>
+          <div class="ofic-val {% if oficial.delta_ress_pct < 0 %}neg{% else %}pos{% endif %}">{{ "%+.1f"|format(oficial.delta_ress_pct) }}<span class="unit">%</span></div>
+          <div class="ofic-sub">R$ {{ "%+.2f"|format(oficial.delta_ress_rs/1e6) }}M · <span data-i18n="ofic_all_reasons">all reasons</span> {{ "%+.1f"|format(oficial.delta_tot_pct) }}%</div>
+        </div>
+      </div>
+      <table class="ofic-table">
+        <thead><tr>
+          <th data-i18n="ofic_th_month">Month</th>
+          <th class="num" data-i18n="ofic_th_ours">Ours (all)</th>
+          <th class="num" data-i18n="ofic_th_ons">ONS (all)</th>
+          <th class="num">Δ</th>
+          <th class="num" data-i18n="ofic_th_ours_r">Ours REL+CNF</th>
+          <th class="num" data-i18n="ofic_th_ons_r">ONS REL+CNF</th>
+          <th class="num">Δ</th>
+        </tr></thead>
+        <tbody>
+        {% for r in oficial.mensal|reverse %}
+          <tr>
+            <td>{{ r.label }}</td>
+            <td class="num">{{ "{:,.0f}".format(r.nossa).replace(",", " ") }}</td>
+            <td class="num">{{ "{:,.0f}".format(r.oficial).replace(",", " ") }}</td>
+            <td class="num {% if r.delta_pct < 0 %}neg{% else %}pos{% endif %}">{{ "%+.1f"|format(r.delta_pct) }}%</td>
+            <td class="num">{{ "{:,.0f}".format(r.nossa_ress).replace(",", " ") }}</td>
+            <td class="num">{{ "{:,.0f}".format(r.oficial_ress).replace(",", " ") }}</td>
+            <td class="num {% if r.delta_ress_pct < 0 %}neg{% else %}pos{% endif %}">{{ "%+.1f"|format(r.delta_ress_pct) }}%</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="ofic-note" data-i18n="ofic_note">
+        Since Dec/2026 ONS publishes a "final reference generation" — the value it
+        actually uses to settle constrained-off under REN 1.030 — only for
+        half-hours flagged as restricted. Our estimate uses the irradiance-based
+        reference for every half-hour, so it runs slightly higher. The ONS figure
+        is the one CCEE will use for compensation; use it for the dossier.
+        Coverage grows as older months are refreshed from the new dataset.
+      </p>
+    </div>
+    {% endif %}
+
     <div class="section-head">
       <span class="num">01</span><h3 data-i18n="ren_s1_title">Eligible volume by month</h3>
       <span class="tag" data-i18n="ren_s1_tag">REL + CNF</span>
@@ -8077,6 +8274,21 @@ const I18N = {
     ren_kpi_days: "Dias afetados",
     ren_units_short: "UFVs",
     ren_s1_title: "Volume elegível por mês",
+    ofic_kicker: "Base oficial de apuração do ONS · dataset novo (dez/2026)",
+    ofic_title: "Nossa estimativa vs geração de \"referência final\" do ONS",
+    ofic_coverage: "Cobertura",
+    ofic_months: "meses",
+    ofic_ours: "Nossa estimativa (REL+CNF)",
+    ofic_ons: "Oficial ONS (REL+CNF)",
+    ofic_delta: "Diferença (ONS − nossa)",
+    ofic_at_pld: "a PLD horário",
+    ofic_all_reasons: "todas as razões",
+    ofic_th_month: "Mês",
+    ofic_th_ours: "Nossa (todas)",
+    ofic_th_ons: "ONS (todas)",
+    ofic_th_ours_r: "Nossa REL+CNF",
+    ofic_th_ons_r: "ONS REL+CNF",
+    ofic_note: "Desde dez/2026 o ONS publica a \"geração de referência final\" — o valor que ele de fato usa na apuração do constrained-off pela REN 1.030 — apenas nas meias-horas marcadas como restritas. Nossa estimativa usa a referência por irradiância em todas as meias-horas, por isso fica um pouco acima. O número do ONS é o que a CCEE vai usar no ressarcimento; use-o no dossiê. A cobertura cresce conforme meses antigos forem renovados a partir do dataset novo.",
     ren_s1_tag: "REL + CNF",
     ren_s1_desc: "Barras empilhadas mostram como o volume ressarcível se distribui entre REL e CNF — quebra útil pra montagem do dossiê.",
     ren_s2_title: "Top causas",
@@ -10453,6 +10665,14 @@ def gerar_html(mauriti: Selecao, grupos: list[Grupo], pld: pd.DataFrame,
     print("\n[*] Identificando eventos elegiveis REN 1.030/2022...")
     eventos = eventos_elegiveis_ren1030(mauriti.df)
     met_ren = metricas_ren1030(eventos, mauriti.df)
+    oficial = calcular_apuracao_oficial_ons(mauriti.df)
+    if not oficial.get("vazio"):
+        print(f"[*] Apuracao oficial ONS ({oficial['periodo_label']}, {oficial['n_meses']} meses): "
+              f"REL+CNF nossa {oficial['nossa_ress']:,.0f} vs ONS {oficial['oficial_ress']:,.0f} MWh "
+              f"({oficial['delta_ress_pct']:+.1f}%) | todas {oficial['nossa_tot']:,.0f} vs "
+              f"{oficial['oficial_tot']:,.0f} ({oficial['delta_tot_pct']:+.1f}%)")
+    else:
+        print("[*] Apuracao oficial ONS: sem cobertura ainda (cache em schema antigo)")
     if not met_ren.get("vazio"):
         print(f"  Eventos elegiveis: {met_ren['n_eventos']} "
               f"({met_ren['n_eventos_rel']} REL + "
@@ -10671,6 +10891,7 @@ def gerar_html(mauriti: Selecao, grupos: list[Grupo], pld: pd.DataFrame,
         bench_kpis_json=json.dumps(bench_kpis_data, default=str),
         trend=trend,
         met_ren=met_ren,
+        oficial=oficial,
         eventos_top=eventos_top,
         met_irr=met_irr,
     )
