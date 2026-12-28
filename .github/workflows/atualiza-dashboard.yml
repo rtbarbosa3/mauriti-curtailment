@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  issues: write   # alerta de falha abre/fecha Issue (gera e-mail pro dono)
 
 concurrency:
   group: dashboard-deploy
@@ -106,3 +107,50 @@ jobs:
             exit 0
           fi
           python enviar_email.py
+
+      # ------------------------------------------------------------------
+      # ALERTA DE FALHA: se qualquer step acima quebrar, abre (ou comenta)
+      # uma Issue com label "pipeline-failure". O GitHub manda e-mail de
+      # Issue pro dono do repo automaticamente - sem precisar de secret.
+      # ------------------------------------------------------------------
+      - name: Alerta de falha (abre Issue)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUM: ${{ github.run_number }}
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          gh label create pipeline-failure --color B60205 \
+            --description "Dashboard Mauriti nao atualizou" --force >/dev/null 2>&1 || true
+          BODY=$(cat <<EOT
+          O run #${RUN_NUM} (${TRIGGER}) falhou em $(date -u +'%Y-%m-%d %H:%M UTC').
+
+          Log: ${RUN_URL}
+
+          O site https://rtbarbosa3.github.io/mauriti-curtailment/ NAO foi atualizado e vai mostrar os dados do ultimo run bem-sucedido ate isso ser corrigido.
+
+          Como investigar: abra o log acima e procure por [ERRO] ou Traceback. Causas comuns: ONS mudou o schema de um CSV, CCEE bloqueou o download do PLD, limite de cache do GitHub.
+          EOT
+          )
+          EXISTING=$(gh issue list --label pipeline-failure --state open --json number --jq '.[0].number')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Falhou de novo: run #${RUN_NUM} - ${RUN_URL}"
+            echo "Comentou na issue #$EXISTING"
+          else
+            gh issue create --title "Dashboard nao atualizou - run #${RUN_NUM} falhou" \
+              --label pipeline-failure --body "$BODY"
+            echo "Issue aberta"
+          fi
+
+      - name: Fecha alerta de falha (run OK)
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          for n in $(gh issue list --label pipeline-failure --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Resolvido: run #${RUN_NUM} publicou o dashboard com sucesso."
+            echo "Fechou issue #$n"
+          done
